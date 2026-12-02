@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!README.md
+!main.py
+!app/
+!app/**/
+!app/**/*.py
