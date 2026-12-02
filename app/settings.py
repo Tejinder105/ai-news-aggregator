@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from dotenv import dotenv_values, load_dotenv
 
 APP_DIR = Path(__file__).resolve().parent
-ENV_FILES = (APP_DIR.parent / ".env", APP_DIR / ".env")
+ENV_FILES = (APP_DIR.parent / ".env.local", APP_DIR.parent / ".env", APP_DIR / ".env")
 
 
 def load_settings() -> None:

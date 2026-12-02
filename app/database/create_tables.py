@@ -3,11 +3,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from sqlalchemy import inspect
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.schema import AddConstraint, CreateColumn
 
 from app.database.models import AnthropicArticle, Base, Digest, OpenAIArticle, YouTubeVideo
-from app.database.connection import engine
+from app.database.connection import engine, get_migration_database_url
 
 
 def _bootstrap_news_tables(connection):
@@ -60,6 +60,10 @@ def create_tables(database_engine=None):
 
 
 if __name__ == "__main__":
-    create_tables()
+    migration_engine = create_engine(get_migration_database_url())
+    try:
+        create_tables(migration_engine)
+    finally:
+        migration_engine.dispose()
     print("Tables created successfully")
 

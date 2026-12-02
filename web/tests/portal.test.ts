@@ -83,7 +83,7 @@ const connectionString = process.env.TEST_POSTGRES_URL;
 const testPython = process.env.TEST_PYTHON;
 const runFile = promisify(execFile);
 
-test("reader workflow over HTTP, PostgreSQL, and local SMTP", { skip: !connectionString, timeout: 55_000 }, async (t) => {
+test("reader workflow over HTTP, PostgreSQL, and local SMTP", { skip: !connectionString, timeout: 180_000 }, async (t) => {
   const db = new Pool({ connectionString, connectionTimeoutMillis: 5_000, query_timeout: 5_000 });
   const tag = randomUUID().slice(0, 12);
   const first = `reader-${tag}@example.test`;

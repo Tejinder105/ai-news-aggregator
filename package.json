@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/portal.cjs dev",
+    "build": "node scripts/portal.cjs build",
+    "start": "node scripts/portal.cjs start"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.14",
+    "@neon/env": "^2.1.17"
+  }
+}

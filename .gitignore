@@ -59,6 +59,7 @@ target/
 
 # DotEnv configuration
 .env
+/.env.local
 /.local/
 /web/.env*
 !/web/.env.example
@@ -106,3 +107,5 @@ app/alembic/versions/*
 playground/*.png
 
 app/google-service-account.json
+.neon
+node_modules/
