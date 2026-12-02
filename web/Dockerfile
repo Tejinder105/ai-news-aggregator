@@ -32,4 +32,5 @@ COPY --from=web-build --chown=aggregator:aggregator /workspace/web/.next/standal
 COPY --from=web-build --chown=aggregator:aggregator /workspace/web/.next/static/ ./web/.next/static/
 USER aggregator
 EXPOSE 10000
-CMD ["node", "web/server.js"]
+# Free web services use the image command to apply migrations before serving traffic.
+CMD ["/bin/sh", "-ec", ": \"${DATABASE_URL:?Set DATABASE_URL for the reader portal}\"; /opt/migrate/bin/python -m app.database.create_tables; exec node web/server.js"]

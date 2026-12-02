@@ -29,7 +29,7 @@ The Next.js application uses the PostgreSQL schema installed by the Python appli
 
 For foreground development, you can start Next.js from `web/` with `npm.cmd run dev` after applying the migrations and starting Mailpit.
 
-Production requires an HTTPS public origin and a reachable SMTP relay with TLS. Protect query strings on the email-link route from access logs and analytics because they contain single-use credentials. Apply migrations before starting the web service.
+Production requires an HTTPS public origin and a reachable SMTP relay with TLS. Protect query strings on the email-link route from access logs and analytics because they contain single-use credentials. The Docker image applies migrations at startup before launching Next.js. Leave the Render Docker Command field empty to use the image's startup command.
 
 Signup confirmation links expire in one hour. Management links expire in 15 minutes and open a 30-minute preferences session. The portal limits requests to three per address and 60 across the service per hour. Limits are shared across web instances through PostgreSQL.
 
