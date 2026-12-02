@@ -1,7 +1,7 @@
 import { after, NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { readEmail, readPreferences } from "../../../lib/contract";
-import { sendSubscriptionLink } from "../../../lib/mail";
+import { sendSubscriptionLink, subscriptionMailFailure } from "../../../lib/mail";
 import { permitsSubscriptionRequest, publicOrigin } from "../../../lib/settings";
 import {
   changeSubscription, redeemLink, requestLink, sessionCookie, sessionMaxAge,
@@ -53,17 +53,24 @@ export async function POST(request: NextRequest) {
       const draft = action === "signup" ? readPreferences(form) : null;
       const page = action === "signup" ? "/" : "/manage";
       if (!email || (action === "signup" && !draft)) return go(page + "?notice=invalid");
-      if (!permitsSubscriptionRequest(email)) return go(page + "?notice=sent");
-      const link = await requestLink(email, draft);
-      if (link) {
-        after(async () => {
-          try {
-            await sendSubscriptionLink(email, link.purpose, link.token);
-          } catch {
-            console.error("Subscription email could not be delivered");
-          }
-        });
+      if (!permitsSubscriptionRequest(email)) {
+        console.info("Subscription email skipped by portal signup policy", { action });
+        return go(page + "?notice=sent");
       }
+      const link = await requestLink(email, draft);
+      const staging = process.env.PORTAL_SIGNUP_MODE === "staging";
+      if (!link) {
+        if (staging) console.info("Subscription email skipped because no link was issued", { action });
+        return go(page + "?notice=sent");
+      }
+      after(async () => {
+        try {
+          await sendSubscriptionLink(email, link.purpose, link.token);
+          if (staging) console.info("Subscription email accepted by SMTP", { purpose: link.purpose });
+        } catch (error) {
+          console.error("Subscription email could not be delivered", subscriptionMailFailure(error));
+        }
+      });
       return go(page + "?notice=sent");
     }
     if (action === "redeem") {

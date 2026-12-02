@@ -8,20 +8,33 @@ const messages = {
   unsubscribe: ["Unsubscribe from AI News Digest", "Open this link to confirm that you want to stop receiving the digest."],
 } satisfies Record<LinkPurpose, string[]>;
 
+class SmtpConfigurationError extends Error {}
+
+export function subscriptionMailFailure(error: unknown) {
+  if (error instanceof SmtpConfigurationError) return { code: "CONFIGURATION", reason: error.message };
+
+  const smtp = error as { code?: unknown; responseCode?: unknown } | null;
+  return {
+    code: typeof smtp?.code === "string" && /^[A-Z][A-Z0-9_]{1,31}$/.test(smtp.code) ? smtp.code : "UNKNOWN",
+    responseCode: typeof smtp?.responseCode === "number" && Number.isInteger(smtp.responseCode) &&
+      smtp.responseCode >= 400 && smtp.responseCode <= 599 ? smtp.responseCode : undefined,
+  };
+}
+
 export async function sendSubscriptionLink(email: string, purpose: LinkPurpose, token: string) {
   const host = process.env.SMTP_HOST || "smtp.gmail.com";
   const security = process.env.SMTP_SECURITY || "ssl";
   const ports = { ssl: 465, starttls: 587, none: 1025 };
-  if (security !== "ssl" && security !== "starttls" && security !== "none") throw new Error("Invalid SMTP_SECURITY");
+  if (security !== "ssl" && security !== "starttls" && security !== "none") throw new SmtpConfigurationError("Invalid SMTP_SECURITY");
 
   const sender = process.env.MY_EMAIL?.trim();
   const pass = process.env.APP_PASSWORD;
   const user = process.env.SMTP_USERNAME?.trim() || (pass ? sender : undefined);
-  if (!sender || Boolean(user) !== Boolean(pass)) throw new Error("Configure SMTP sender and credentials");
+  if (!sender || Boolean(user) !== Boolean(pass)) throw new SmtpConfigurationError("Configure SMTP sender and credentials");
   const port = Number(process.env.SMTP_PORT || ports[security]);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid SMTP_PORT");
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new SmtpConfigurationError("Invalid SMTP_PORT");
   if (security === "none" && (user || !["localhost", "127.0.0.1", "::1"].includes(host))) {
-    throw new Error("Plain SMTP is only supported for an unauthenticated local test inbox");
+    throw new SmtpConfigurationError("Plain SMTP is only supported for an unauthenticated local test inbox");
   }
 
   const transport = nodemailer.createTransport({
