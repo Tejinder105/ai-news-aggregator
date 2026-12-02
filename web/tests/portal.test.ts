@@ -110,7 +110,7 @@ test("reader workflow over HTTP, PostgreSQL, and local SMTP", { skip: !connectio
     env: {
       ...process.env, PORTAL_ORIGIN: origin, PORTAL_SIGNUP_MODE: "open", DATABASE_URL: connectionString,
       SMTP_HOST: "127.0.0.1", SMTP_PORT: String(smtpPort), SMTP_SECURITY: "none",
-      MY_EMAIL: "digest@example.test", SMTP_USERNAME: "", APP_PASSWORD: "",
+      MY_EMAIL: "digest@example.test", SMTP_USERNAME: "", APP_PASSWORD: "", BREVO_API_KEY: "",
     },
     stdio: ["ignore", "ignore", "ignore"],
   });

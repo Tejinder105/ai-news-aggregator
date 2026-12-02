@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
       after(async () => {
         try {
           await sendSubscriptionLink(email, link.purpose, link.token);
-          if (staging) console.info("Subscription email accepted by SMTP", { purpose: link.purpose });
+          if (staging) console.info("Subscription email accepted by mail provider", { purpose: link.purpose });
         } catch (error) {
           console.error("Subscription email could not be delivered", subscriptionMailFailure(error));
         }
