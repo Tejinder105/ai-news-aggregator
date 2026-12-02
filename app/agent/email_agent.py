@@ -59,9 +59,10 @@ Keep it concise (2-3 sentences for the introduction), friendly, and professional
 
 
 class EmailAgent:
-    def __init__(self, user_profile: dict):
+    def __init__(self, user_profile: dict, *, preview_limit: int = 10):
         self.client = create_client()
         self.user_profile = user_profile
+        self.preview_limit = preview_limit
 
     def generate_introduction(self, ranked_articles: List) -> EmailIntroduction:
         if not ranked_articles:
@@ -70,7 +71,7 @@ class EmailAgent:
                 introduction="No articles were ranked today."
             )
         
-        top_articles = ranked_articles[:10]
+        top_articles = ranked_articles[:self.preview_limit]
         article_summaries = "\n".join([
             f"{idx + 1}. {article.title if hasattr(article, 'title') else article.get('title', 'N/A')} (Score: {article.relevance_score if hasattr(article, 'relevance_score') else article.get('relevance_score', 0):.1f}/10)"
             for idx, article in enumerate(top_articles)

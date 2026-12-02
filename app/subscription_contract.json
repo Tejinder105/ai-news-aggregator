@@ -1,0 +1,6 @@
+{
+  "topics": ["ai-research", "coding-tools", "model-releases", "agents", "industry-news"],
+  "story_counts": [5, 10, 15],
+  "default_story_count": 10,
+  "digest_date_timezone": "UTC"
+}

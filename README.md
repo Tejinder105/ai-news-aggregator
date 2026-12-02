@@ -40,7 +40,7 @@ The application collects recent posts and videos from curated AI sources (YouTub
   - `EmailAgent`: Generates a personalized greeting and 2–3 sentence overview for the top-ranked stories.
 - **Referentially Enforced Deduplication**: Stores raw items and generated digests in PostgreSQL with composite digest keys (`<article_type>:<article_id>`) and PostgreSQL persisted `GENERATED` foreign-key columns linking every digest back to its source table.
 - **Safe Multipart Email Delivery**: Sends both plain-text and HTML-escaped digests via SMTP (`ssl`, `starttls`, or unauthenticated `none` for local testing) after validating source URL schemes (`http`/`https`).
-- **Cloud-Ready Scheduled Execution**: Ships with a non-root `Dockerfile` and a Render Blueprint (`render.yaml`) provisioning a daily Docker Cron Job and private PostgreSQL 17 database.
+- **Cloud-Ready Scheduled Execution**: Ships with Docker images and a Render Blueprint for the reader portal, daily cron job, and private PostgreSQL 17 database. See the [Render staging runbook](docs/render-staging.md).
 
 ---
 
@@ -232,6 +232,8 @@ Settings are resolved in priority order: **process environment variables → roo
 
 ## Local Setup & Usage
 
+For the full reader portal and digest workflow on Windows, follow the [native local setup](web/README.md#run-locally-on-windows). It uses the installed PostgreSQL service and Mailpit.
+
 ### Prerequisites
 
 - Python 3.12+ and [`uv`](https://docs.astral.sh/uv/)
@@ -261,6 +263,9 @@ Settings are resolved in priority order: **process environment variables → roo
    uv run python -m app.database.create_tables
    ```
 
+   This command applies versioned PostgreSQL migrations and is safe to rerun.
+   It initializes the subscription tables and preserves existing articles and digests.
+
 4. **Run the full pipeline**:
 
    ```powershell
@@ -272,6 +277,22 @@ Settings are resolved in priority order: **process environment variables → roo
    ```
 
    Inspect the logged summary (`Collected`, `Digests`, `Email`) and check the recipient inbox for the plain-text and HTML digest with original article/video links. If no eligible digests exist in the window, email delivery is skipped gracefully.
+
+### Subscription schema
+
+The reader portal uses the [shared subscription contract](app/subscription_contract.json) for topic IDs, story counts, and the UTC digest date. Subscription storage is available now. The daily job still uses `DIGEST_RECIPIENT` for delivery.
+
+The [Next.js reader portal](web/README.md) provides signup, email confirmation, preferences, and unsubscribe. Follow its local setup to run the website against the same PostgreSQL database.
+
+### Send subscriber digests
+
+Apply the schema migrations and set `PORTAL_ORIGIN` to the website’s origin. With SMTP configured, `uv run python main.py --subscribers` collects stories, generates shared summaries, and sends one personalized digest to each confirmed subscriber. Story limits come from reader preferences. The regular `uv run python main.py` command uses `DIGEST_RECIPIENT`.
+
+Delivery is tracked per subscriber and UTC date. A same-day rerun skips successful sends and retries definite failures. A disconnect during SMTP submission can leave an `ambiguous` attempt. A worker interruption or database failure can leave a `sending` attempt. Both outcomes block automatic resends for that subscriber and date.
+
+To reconcile an unresolved attempt, first ensure the original worker has exited. Look up the subscriber and digest date in `digest_deliveries` and match its latest attempt in `digest_delivery_attempts` against your mail provider’s logs. Record `sent` and the finish time if the provider accepted the message. Record `failed` and the finish time only when you can confirm the provider did not accept it. Leave inconclusive attempts unresolved.
+
+To include migration integration tests, set `TEST_POSTGRES_URL` to a local or disposable PostgreSQL database with permission to create schemas and run the test suite. The tests create and remove isolated schemas.
 
 ### Running Individual Stages
 

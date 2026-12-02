@@ -1,5 +1,37 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
 services:
+  - type: web
+    name: ai-news-reader-portal
+    runtime: docker
+    region: singapore
+    plan: starter
+    dockerfilePath: ./web/Dockerfile
+    dockerContext: .
+    preDeployCommand: /opt/migrate/bin/python -m app.database.create_tables
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ai-news-aggregator-db
+          property: connectionString
+      - key: PORTAL_SIGNUP_MODE
+        value: staging
+      - key: STAGING_SUBSCRIBER_EMAILS
+        sync: false
+      - key: PORTAL_ORIGIN
+        sync: false
+      - key: MY_EMAIL
+        sync: false
+      - key: APP_PASSWORD
+        sync: false
+      - key: SMTP_HOST
+        value: smtp.gmail.com
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_SECURITY
+        value: ssl
+
   - type: cron
     name: ai-news-aggregator
     runtime: docker
@@ -17,7 +49,11 @@ services:
         sync: false
       - key: MY_EMAIL
         sync: false
-      - key: DIGEST_RECIPIENT
+      - key: DIGEST_DELIVERY_MODE
+        value: disabled
+      - key: STAGING_SUBSCRIBER_EMAILS
+        sync: false
+      - key: PORTAL_ORIGIN
         sync: false
       - key: APP_PASSWORD
         sync: false

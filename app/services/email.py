@@ -1,6 +1,7 @@
 import os
 import smtplib
 import ssl
+from dataclasses import dataclass
 from email.headerregistry import Address
 from email.message import EmailMessage
 from html import escape
@@ -10,11 +11,24 @@ from app.agent.email_agent import EmailDigestResponse
 from app.settings import load_settings
 
 
-def send_email(subject: str, body_text: str, body_html: str | None = None):
+class AmbiguousDeliveryError(Exception):
+    """The connection failed after submission began and acceptance is unknown."""
+
+
+@dataclass(frozen=True)
+class SubscriptionLinks:
+    manage: str
+    unsubscribe: str
+
+
+def send_email(subject: str, body_text: str, body_html: str | None = None, *, recipient: str | None = None):
     load_settings()
     sender = os.getenv("MY_EMAIL", "").strip()
-    recipient = os.getenv("DIGEST_RECIPIENT", "").strip()
+    explicit_recipient = recipient is not None
+    recipient = (recipient if explicit_recipient else os.getenv("DIGEST_RECIPIENT", "")).strip()
     if not sender or not recipient:
+        if explicit_recipient:
+            raise ValueError("Set MY_EMAIL and provide a recipient to deliver the digest")
         raise ValueError("Set MY_EMAIL and DIGEST_RECIPIENT to deliver the digest")
 
     host = os.getenv("SMTP_HOST", "smtp.gmail.com")
@@ -45,12 +59,27 @@ def send_email(subject: str, body_text: str, body_html: str | None = None):
         smtplib.SMTP_SSL(host, port, timeout=30, context=context)
         if security == "ssl" else smtplib.SMTP(host, port, timeout=30)
     )
-    with connection as smtp:
-        if security == "starttls":
-            smtp.starttls(context=context)
-        if username:
-            smtp.login(username, password)
-        smtp.send_message(message)
+    accepted = False
+    uncertain = False
+    try:
+        with connection as smtp:
+            if security == "starttls":
+                smtp.starttls(context=context)
+            if username:
+                smtp.login(username, password)
+            try:
+                smtp.send_message(message)
+            except (smtplib.SMTPResponseException, smtplib.SMTPRecipientsRefused, smtplib.SMTPNotSupportedError):
+                raise
+            except OSError:
+                uncertain = True
+                raise
+            accepted = True
+    except OSError as exc:
+        if explicit_recipient and uncertain:
+            raise AmbiguousDeliveryError("SMTP acceptance could not be confirmed") from exc
+        if not (explicit_recipient and accepted):
+            raise
 
 
 def is_source_url(url: str) -> bool:
@@ -63,7 +92,7 @@ def is_source_url(url: str) -> bool:
         return False
 
 
-def format_digest(digest: EmailDigestResponse) -> tuple[str, str]:
+def format_digest(digest: EmailDigestResponse, *, links: SubscriptionLinks | None = None) -> tuple[str, str]:
     greeting = digest.introduction.greeting
     introduction = digest.introduction.introduction
     text = [greeting, introduction]
@@ -79,6 +108,12 @@ def format_digest(digest: EmailDigestResponse) -> tuple[str, str]:
         html.append(
             f"<h2>{index}. {escape(article.title)}</h2><p>{escape(article.summary)}</p>"
             f'<p><a href="{escape(article.url)}">Read the original</a></p>'
+        )
+    if links is not None:
+        text.extend([f"Manage preferences: {links.manage}", f"Unsubscribe: {links.unsubscribe}"])
+        html.append(
+            f'<footer><p><a href="{escape(links.manage)}">Manage preferences</a> · '
+            f'<a href="{escape(links.unsubscribe)}">Unsubscribe</a></p></footer>'
         )
     html.append("</main></body></html>")
     return "\n\n".join(text), "\n".join(html)

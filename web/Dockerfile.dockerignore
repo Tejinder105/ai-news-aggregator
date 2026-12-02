@@ -1,0 +1,16 @@
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!app/
+!app/**/
+!app/**/*.py
+!app/database/migrations/*.sql
+!app/subscription_contract.json
+!web/
+!web/**
+web/.env*
+web/node_modules/
+web/.next/
+web/*.tsbuildinfo
+web/next-env.d.ts

@@ -59,6 +59,14 @@ target/
 
 # DotEnv configuration
 .env
+/.local/
+/web/.env*
+!/web/.env.example
+/web/.next/
+/web/node_modules/
+/web/next-env.d.ts
+/web/*.tsbuildinfo
+!/web/lib/
 
 # Database
 *.db

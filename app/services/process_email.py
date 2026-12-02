@@ -3,8 +3,10 @@ from datetime import datetime, timezone
 from smtplib import SMTPException
 from app.agent.email_agent import EmailAgent, EmailIntroduction, RankedArticleDetail, EmailDigestResponse
 from app.agent.curator_agent import CuratorAgent
+from app.profiles.subscriber_profile import subscriber_profile
 from app.profiles.user_profile import USER_PROFILE
 from app.database.repository import Repository
+from app.database.subscription_repository import SubscriptionRepository
 from app.services.email import format_digest, is_source_url, send_email
 
 logging.basicConfig(
@@ -23,11 +25,35 @@ def generate_email_digest(
     repo = Repository()
     with repo.session:
         digests = repo.get_recent_digests(hours=hours, as_of=as_of)
+    return _assemble_email_digest(digests, USER_PROFILE, top_n)
+
+
+def generate_subscriber_email_digest(
+    subscriber_id: int, hours: int = 24, *, as_of: datetime | None = None,
+) -> EmailDigestResponse | None:
+    """Build a digest from shared summaries. Return None for an ineligible subscription."""
+    if hours <= 0:
+        raise ValueError("hours must be positive")
+    repo = Repository()
+    with repo.session:
+        subscriptions = SubscriptionRepository(repo.session)
+        subscriber = subscriptions.get_active_subscriber(subscriber_id)
+        if subscriber is None:
+            return None
+        profile = subscriber_profile(subscriptions.get_topics(subscriber_id))
+        top_n = subscriber.story_count
+        digests = repo.get_recent_shared_digests(hours=hours, as_of=as_of)
+    return _assemble_email_digest(digests, profile, top_n, subscriber=True)
+
+
+def _assemble_email_digest(
+    digests: list[dict], profile: dict, top_n: int, *, subscriber: bool = False,
+) -> EmailDigestResponse:
     digests_by_id = {digest["id"]: digest for digest in digests if is_source_url(digest["url"])}
     if not digests_by_id:
         return EmailDigestResponse(
             introduction=EmailIntroduction(
-                greeting=f"Hey {USER_PROFILE['name']}",
+                greeting=f"Hey {profile['name']}",
                 introduction="No news digests were available for this period.",
             ),
             articles=[],
@@ -35,7 +61,7 @@ def generate_email_digest(
             top_n=top_n,
         )
 
-    ranked_articles = CuratorAgent(USER_PROFILE).rank_digests(list(digests_by_id.values()))
+    ranked_articles = CuratorAgent(profile).rank_digests(list(digests_by_id.values()))
     article_details = []
     for ranked in sorted(ranked_articles, key=lambda item: item.rank):
         digest = digests_by_id.pop(ranked.digest_id, None)
@@ -51,7 +77,8 @@ def generate_email_digest(
     if not article_details:
         raise ValueError("Failed to rank articles")
 
-    return EmailAgent(USER_PROFILE).create_email_digest_response(
+    email_agent = EmailAgent(profile, preview_limit=top_n) if subscriber else EmailAgent(profile)
+    return email_agent.create_email_digest_response(
         ranked_articles=article_details,
         total_ranked=len(article_details),
         limit=top_n,

@@ -3,7 +3,7 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy import func, inspect
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from .models import YouTubeVideo, OpenAIArticle, AnthropicArticle, Digest
+from .models import YouTubeVideo, OpenAIArticle, AnthropicArticle, Digest, SharedDigest
 from .connection import get_session
 
 
@@ -144,16 +144,24 @@ class Repository:
     def get_articles_without_digest(
         self, limit: Optional[int] = None, *, hours: int | None = None, as_of: datetime | None = None
     ) -> List[Dict[str, Any]]:
+        return self._get_articles_without_digest(Digest, limit, hours, as_of)
+
+    def get_articles_without_shared_digest(
+        self, limit: Optional[int] = None, *, hours: int | None = None, as_of: datetime | None = None
+    ) -> List[Dict[str, Any]]:
+        return self._get_articles_without_digest(SharedDigest, limit, hours, as_of)
+
+    def _get_articles_without_digest(self, digest_model, limit, hours, as_of):
         articles = []
         window = publication_window(hours, as_of) if hours is not None else None
         sources = (
-            ("youtube", YouTubeVideo, YouTubeVideo.video_id, Digest.youtube_video_id),
-            ("openai", OpenAIArticle, OpenAIArticle.guid, Digest.openai_article_id),
-            ("anthropic", AnthropicArticle, AnthropicArticle.guid, Digest.anthropic_article_id),
+            ("youtube", YouTubeVideo, YouTubeVideo.video_id, digest_model.youtube_video_id),
+            ("openai", OpenAIArticle, OpenAIArticle.guid, digest_model.openai_article_id),
+            ("anthropic", AnthropicArticle, AnthropicArticle.guid, digest_model.anthropic_article_id),
         )
         for source, model, primary_key, foreign_key in sources:
             query = self.session.query(model).filter(
-                ~self.session.query(Digest.id).filter(foreign_key == primary_key).exists()
+                ~self.session.query(digest_model.id).filter(foreign_key == primary_key).exists()
             )
             if window is not None:
                 query = query.filter(model.published_at.between(*window))
@@ -172,8 +180,17 @@ class Repository:
         return articles
     
     def create_digest(self, article_type: str, article_id: str, url: str, title: str, summary: str, published_at: Optional[datetime] = None) -> Optional[Digest]:
+        return self._create_digest(Digest, article_type, article_id, url, title, summary, published_at)
+
+    def create_shared_digest(
+        self, article_type: str, article_id: str, url: str, title: str, summary: str,
+        published_at: datetime | None = None,
+    ) -> SharedDigest | None:
+        return self._create_digest(SharedDigest, article_type, article_id, url, title, summary, published_at)
+
+    def _create_digest(self, digest_model, article_type, article_id, url, title, summary, published_at):
         digest_id = f"{article_type}:{article_id}"
-        existing = self.session.query(Digest).filter_by(id=digest_id).first()
+        existing = self.session.get(digest_model, digest_id)
         if existing:
             return None
         
@@ -184,7 +201,7 @@ class Repository:
         else:
             created_at = datetime.now(timezone.utc)
         
-        digest = Digest(
+        digest = digest_model(
             id=digest_id,
             article_type=article_type,
             article_id=article_id,
@@ -198,22 +215,28 @@ class Repository:
             self.session.commit()
         except IntegrityError:
             self.session.rollback()
-            if self.session.get(Digest, digest_id) is not None:
+            if self.session.get(digest_model, digest_id) is not None:
                 return None
             raise
         return digest
     
     def get_recent_digests(self, hours: int = 24, *, as_of: datetime | None = None) -> List[Dict[str, Any]]:
+        return self._get_recent_digests(Digest, hours, as_of)
+
+    def get_recent_shared_digests(self, hours: int = 24, *, as_of: datetime | None = None) -> List[Dict[str, Any]]:
+        return self._get_recent_digests(SharedDigest, hours, as_of)
+
+    def _get_recent_digests(self, digest_model, hours, as_of):
         published_at = func.coalesce(
             YouTubeVideo.published_at, OpenAIArticle.published_at, AnthropicArticle.published_at
         )
         digests = (
-            self.session.query(Digest)
-            .outerjoin(YouTubeVideo, Digest.youtube_video_id == YouTubeVideo.video_id)
-            .outerjoin(OpenAIArticle, Digest.openai_article_id == OpenAIArticle.guid)
-            .outerjoin(AnthropicArticle, Digest.anthropic_article_id == AnthropicArticle.guid)
+            self.session.query(digest_model)
+            .outerjoin(YouTubeVideo, digest_model.youtube_video_id == YouTubeVideo.video_id)
+            .outerjoin(OpenAIArticle, digest_model.openai_article_id == OpenAIArticle.guid)
+            .outerjoin(AnthropicArticle, digest_model.anthropic_article_id == AnthropicArticle.guid)
             .filter(published_at.between(*publication_window(hours, as_of)))
-            .order_by(published_at.desc(), Digest.id)
+            .order_by(published_at.desc(), digest_model.id)
             .all()
         )
         

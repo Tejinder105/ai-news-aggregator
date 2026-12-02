@@ -7,3 +7,5 @@
 !app/
 !app/**/
 !app/**/*.py
+!app/database/migrations/*.sql
+!app/subscription_contract.json

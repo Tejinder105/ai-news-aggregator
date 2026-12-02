@@ -20,15 +20,17 @@ logger = logging.getLogger(__name__)
 
 
 def process_digests(
-    limit: Optional[int] = None, *, hours: int = 24, as_of: datetime | None = None
+    limit: Optional[int] = None, *, hours: int = 24, as_of: datetime | None = None, shared: bool = False
 ) -> dict:
     if hours <= 0:
         raise ValueError("hours must be positive")
     repo = Repository()
+    find_articles = repo.get_articles_without_shared_digest if shared else repo.get_articles_without_digest
+    save_digest = repo.create_shared_digest if shared else repo.create_digest
     processed = failed = skipped = 0
 
     with repo.session:
-        articles = repo.get_articles_without_digest(limit=limit, hours=hours, as_of=as_of)
+        articles = find_articles(limit=limit, hours=hours, as_of=as_of)
         repo.session.rollback()  # The rows are now plain dictionaries.
         total = len(articles)
         logger.info("Starting digest processing for %d articles", total)
@@ -50,11 +52,11 @@ def process_digests(
                     logger.warning("Skipping %s %s without a valid source URL", article_type, article_id)
                     continue
                 if agent is None:
-                    agent = DigestAgent()
+                    agent = DigestAgent(shared=True) if shared else DigestAgent()
                 digest_result = agent.generate_digest(
                     article_type=article_type, row=content.enrich(article_type, row)
                 )
-                digest = repo.create_digest(
+                digest = save_digest(
                     article_type=article_type,
                     article_id=article_id,
                     url=row["url"],
@@ -84,7 +86,9 @@ if __name__ == "__main__":
 
     parser = ArgumentParser(description="Generate personalized summaries for recent news")
     parser.add_argument("--hours", type=int, default=24)
-    result = process_digests(hours=parser.parse_args().hours)
+    parser.add_argument("--shared", action="store_true", help="Store neutral summaries for subscriber digests")
+    args = parser.parse_args()
+    result = process_digests(hours=args.hours, shared=args.shared)
     print(f"Total articles: {result['total']}")
     print(f"Processed: {result['processed']}")
     print(f"Failed: {result['failed']}")

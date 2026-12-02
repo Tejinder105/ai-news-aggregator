@@ -25,4 +25,4 @@ COPY main.py ./
 USER aggregator
 
 # Cron jobs lack a pre-deploy command. Fail before processing if schema setup fails.
-CMD ["sh", "-ec", ": \"${DATABASE_URL:?Set DATABASE_URL for the cron job}\"; python -m app.database.create_tables; exec python main.py"]
+CMD ["sh", "-ec", ": \"${DATABASE_URL:?Set DATABASE_URL for the cron job}\"; python -m app.database.create_tables; exec python -m app.cron"]
