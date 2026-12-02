@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 from functools import cached_property
 from pydantic import BaseModel
-from .feed import read_feed
+from .feed import article_fields, read_feed, recent_article_entries
 
 
 class AnthropicArticle(BaseModel):
@@ -38,24 +38,11 @@ class AnthropicScraper:
             if not feed.entries:
                 continue
             
-            for entry in feed.entries:
-                published_parsed = getattr(entry, "published_parsed", None)
-                if not published_parsed:
-                    continue
-                
-                published_time = datetime(*published_parsed[:6], tzinfo=timezone.utc)
-                if published_time >= cutoff_time:
-                    guid = entry.get("id", entry.get("link", ""))
-                    if guid not in seen_guids:
-                        seen_guids.add(guid)
-                        articles.append(AnthropicArticle(
-                            title=entry.get("title", ""),
-                            description=entry.get("description", ""),
-                            url=entry.get("link", ""),
-                            guid=guid,
-                            published_at=published_time,
-                            category=entry.get("tags", [{}])[0].get("term") if entry.get("tags") else None
-                        ))
+            for entry, published_at in recent_article_entries(feed.entries, cutoff_time):
+                guid = entry.get("id", entry.get("link", ""))
+                if guid not in seen_guids:
+                    seen_guids.add(guid)
+                    articles.append(AnthropicArticle(**article_fields(entry, published_at, guid)))
         
         return articles
 

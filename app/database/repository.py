@@ -90,29 +90,17 @@ class Repository:
         return len(new_videos)
     
     def bulk_create_openai_articles(self, articles: List[dict]) -> int:
-        new_articles = []
-        for a in {article["guid"]: article for article in articles}.values():
-            existing = self.session.query(OpenAIArticle).filter_by(guid=a["guid"]).first()
-            if not existing:
-                new_articles.append(OpenAIArticle(
-                    guid=a["guid"],
-                    title=a["title"],
-                    url=a["url"],
-                    published_at=a["published_at"],
-                    description=a.get("description", ""),
-                    category=a.get("category")
-                ))
-        if new_articles:
-            self.session.add_all(new_articles)
-            self.session.commit()
-        return len(new_articles)
+        return self._bulk_create_articles(OpenAIArticle, articles)
     
     def bulk_create_anthropic_articles(self, articles: List[dict]) -> int:
+        return self._bulk_create_articles(AnthropicArticle, articles)
+
+    def _bulk_create_articles(self, model: type[OpenAIArticle] | type[AnthropicArticle], articles: List[dict]) -> int:
         new_articles = []
         for a in {article["guid"]: article for article in articles}.values():
-            existing = self.session.query(AnthropicArticle).filter_by(guid=a["guid"]).first()
+            existing = self.session.query(model).filter_by(guid=a["guid"]).first()
             if not existing:
-                new_articles.append(AnthropicArticle(
+                new_articles.append(model(
                     guid=a["guid"],
                     title=a["title"],
                     url=a["url"],
