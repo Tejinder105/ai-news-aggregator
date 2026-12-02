@@ -1,0 +1,46 @@
+name: Daily AI digest
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 3 * * *" # 9:00 AM India time
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-digest
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build the digest worker
+        run: docker build --tag ai-news-worker .
+
+      - name: Send the staging digest
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          DATABASE_URL_UNPOOLED: ${{ secrets.DATABASE_URL_UNPOOLED }}
+          PORTAL_ORIGIN: ${{ secrets.PORTAL_ORIGIN }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          STAGING_SUBSCRIBER_EMAILS: ${{ secrets.STAGING_SUBSCRIBER_EMAILS }}
+          MY_EMAIL: ${{ secrets.MY_EMAIL }}
+          SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+          SMTP_HOST: mail.smtp2go.com
+          SMTP_PORT: "2525"
+          SMTP_SECURITY: starttls
+          DIGEST_DELIVERY_MODE: staging
+        run: |
+          docker run --rm \
+            -e DATABASE_URL -e DATABASE_URL_UNPOOLED -e PORTAL_ORIGIN \
+            -e OPENROUTER_API_KEY -e STAGING_SUBSCRIBER_EMAILS -e DIGEST_DELIVERY_MODE \
+            -e MY_EMAIL -e SMTP_USERNAME -e APP_PASSWORD -e SMTP_HOST -e SMTP_PORT \
+            -e SMTP_SECURITY ai-news-worker
