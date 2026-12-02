@@ -34,7 +34,7 @@ jobs:
           MY_EMAIL: ${{ secrets.MY_EMAIL }}
           SMTP_USERNAME: ${{ secrets.SMTP_USERNAME }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
-          SMTP_HOST: mail.smtp2go.com
+          SMTP_HOST: ${{ vars.SMTP_HOST || 'smtp-relay.brevo.com' }}
           SMTP_PORT: "2525"
           SMTP_SECURITY: starttls
           DIGEST_DELIVERY_MODE: staging
